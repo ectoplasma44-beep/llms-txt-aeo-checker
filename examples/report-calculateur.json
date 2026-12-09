@@ -1,0 +1,29 @@
+{
+  "checked_at_utc": "2026-12-09T09:34:29Z",
+  "target": "https://ectoplasma44-beep.github.io/ave-site/calculateur-preavis-fr.html",
+  "section_base": "https://ectoplasma44-beep.github.io/ave-site/",
+  "origin": "https://ectoplasma44-beep.github.io/",
+  "checks": {
+    "robots.txt": {
+      "status": "PASS",
+      "detail": "1 User-agent rule(s), 1 Sitemap line(s)",
+      "url": "https://ectoplasma44-beep.github.io/ave-site/robots.txt",
+      "sitemaps": [
+        "https://ectoplasma44-beep.github.io/ave-site/sitemap.xml"
+      ]
+    },
+    "sitemap.xml": {
+      "status": "PASS",
+      "detail": "valid <urlset> with 11 <loc> entr(y|ies)",
+      "url": "https://ectoplasma44-beep.github.io/ave-site/sitemap.xml",
+      "urls": 11
+    },
+    "llms.txt": {
+      "status": "PASS",
+      "detail": "1651 chars, H1=yes, 7 Markdown link(s)",
+      "url": "https://ectoplasma44-beep.github.io/ave-site/llms.txt",
+      "bytes": 1651
+    }
+  },
+  "score": "3/3 PASS"
+}
