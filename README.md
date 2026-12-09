@@ -37,6 +37,12 @@ python llms_aeo_checker.py https://example.com --json report.json --md report.md
 python llms_aeo_checker.py https://example.com --strict
 ```
 
+
+## v1.0.0 (2026-12-09)
+
+- **AI-bot audit**: the 8 major AI crawlers in robots.txt (GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended, Applebot-Extended, CCBot, Bytespider) -> allowed / blocked / unlisted per bot.
+- **JSON-LD check**: the target page must embed at least one valid `application/ld+json` block.
+- **Score /100**: weighted (robots 15, sitemap 10, llms.txt 25, JSON-LD 20, bot access 30) + explicit blocking-errors list. `--strict` exits 2 when any blocking error exists.
 ## Real example
 
 Output of a real run against our own documentation site (2026-12-09, UTC):
@@ -90,3 +96,8 @@ guides on):
 ## License
 
 [MIT](LICENSE) - (c) 2026 AVE Ventures
+
+## Go further
+
+- EN: **AI Visibility Benchmark by Category (v1)** - 245 real scored AI answers across engines, agency ranking, method chapter: https://monindemnite.gumroad.com/l/ikfrid (EUR 29)
+- FR: **AEO Self-Audit Kit** - la methode complete d'auto-audit (25 questions, scoring, 13 correctifs): https://monindemnite.gumroad.com/l/aeo-self-audit-kit (EUR 29)
