@@ -1,23 +1,29 @@
-# llms-txt-aeo-checker
+# llms-txt-aeo-checker (v1.0.0)
 
 Tiny, dependency-free Python checker that audits whether a site is readable by AI
-assistants at the most basic level: **robots.txt**, **sitemap.xml** and **llms.txt**.
+assistants: **robots.txt**, the **policy for 8 known AI crawlers**, **sitemap.xml**,
+**llms.txt** and **JSON-LD** structured data - with a 0-100 score.
 
 AI assistants (ChatGPT, Perplexity, Claude, Gemini...) increasingly read, cite and
 summarize web content directly. The first step of "Answer Engine Optimization" (AEO)
 is not a trick - it is making sure machines can actually fetch and understand your
-site. This tool checks the three files that matter, in one command.
+site. This tool checks the five things that matter, in one command.
 
 ## What it checks
 
-| File | Verdict logic |
+| Check | Verdict logic |
 |---|---|
-| `robots.txt` | reachable at the section base (falls back to origin root), HTTP 200, has `User-agent` rules; also collects `Sitemap:` lines |
+| `robots.txt` | reachable at the section base (falls back to origin root), HTTP 200, has `User-agent` rules; collects `Sitemap:` lines |
+| AI bots policy | explicit per-bot rules for GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended, Applebot-Extended, CCBot, Bytespider (`allowed` / `disallowed` / `not mentioned`) |
 | `sitemap.xml` | from robots.txt `Sitemap:` lines when available, else near the base; valid XML `<urlset>`/`<sitemapindex>` with `<loc>` entries |
-| `llms.txt` | reachable at the section base (falls back to origin root), HTTP 200, non-empty, structured (H1 heading and/or Markdown links) |
+| `llms.txt` | reachable, HTTP 200, non-empty, structured (H1 heading and/or Markdown links) |
+| `json-ld` | target page (or `index.html`) has parseable `application/ld+json` blocks |
 
 Each verdict is `PASS` / `WARN` / `FAIL` with a plain-English detail and the exact
 URL that answered, so a FAIL tells you precisely what is missing and where.
+The report ends with a **score /100** and a list of **blocking errors**.
+Score weights: robots 15 + AI-bots policy 20 + sitemap 15 + llms.txt 20 + JSON-LD 10
++ completeness 20.
 
 ## Usage
 
@@ -37,32 +43,27 @@ python llms_aeo_checker.py https://example.com --json report.json --md report.md
 python llms_aeo_checker.py https://example.com --strict
 ```
 
+## Real examples
 
-## v1.0.0 (2026-12-09)
-
-- **AI-bot audit**: the 8 major AI crawlers in robots.txt (GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended, Applebot-Extended, CCBot, Bytespider) -> allowed / blocked / unlisted per bot.
-- **JSON-LD check**: the target page must embed at least one valid `application/ld+json` block.
-- **Score /100**: weighted (robots 15, sitemap 10, llms.txt 25, JSON-LD 20, bot access 30) + explicit blocking-errors list. `--strict` exits 2 when any blocking error exists.
-## Real example
-
-Output of a real run against our own documentation site (2026-12-09, UTC):
+Output of real runs (2026-12-09, UTC):
 
 ```
 # AI-crawler readiness report
 
-- Target: https://ectoplasma44-beep.github.io/ave-site/
-- Score: 3/3 PASS
+- Target: https://ectoplasma44-beep.github.io/ave-site/etre-cite-par-chatgpt.html
+- Score: 74/100
 
-| Check       | Verdict | Detail                                    | URL used                                              |
-|-------------|---------|-------------------------------------------|-------------------------------------------------------|
-| robots.txt  | PASS    | 1 User-agent rule(s), 1 Sitemap line(s)   | https://ectoplasma44-beep.github.io/ave-site/robots.txt |
-| sitemap.xml | PASS    | valid <urlset> with 11 <loc> entr(y|ies)  | https://ectoplasma44-beep.github.io/ave-site/sitemap.xml |
-| llms.txt    | PASS    | 1651 chars, H1=yes, 7 Markdown link(s)    | https://ectoplasma44-beep.github.io/ave-site/llms.txt  |
+| Check      | Verdict | Detail                                    | URL used                                              |
+|------------|---------|-------------------------------------------|-------------------------------------------------------|
+| robots.txt | PASS    | 1 User-agent rule(s), 1 Sitemap line(s)   | .../ave-site/robots.txt                               |
+| sitemap.xml| PASS    | valid <urlset> with 12 <loc> entr(y|ies)  | .../ave-site/sitemap.xml                              |
+| llms.txt   | PASS    | 2145 chars, H1=yes, 9 Markdown link(s)    | .../ave-site/llms.txt                                 |
+| json-ld    | WARN    | page reachable but no ld+json block found | .../ave-site/etre-cite-par-chatgpt.html               |
 ```
 
-Full machine-readable outputs: [`examples/report-ave-site.json`](examples/report-ave-site.json),
-[`examples/report-ave-site.md`](examples/report-ave-site.md), and the same audit run on a
-page URL instead of the root: [`examples/report-calculateur.json`](examples/report-calculateur.json).
+A site with none of the files scores 4/100 with 4 blocking errors
+(`examples/report-example.md`); a real-world site without llms.txt scored 19/100
+(`examples/report-python.md`). Full machine-readable outputs: [`examples/`](examples/).
 
 ## Honesty notes
 
@@ -96,8 +97,3 @@ guides on):
 ## License
 
 [MIT](LICENSE) - (c) 2026 AVE Ventures
-
-## Go further
-
-- EN: **AI Visibility Benchmark by Category (v1)** - 245 real scored AI answers across engines, agency ranking, method chapter: https://monindemnite.gumroad.com/l/ikfrid (EUR 29)
-- FR: **AEO Self-Audit Kit** - la methode complete d'auto-audit (25 questions, scoring, 13 correctifs): https://monindemnite.gumroad.com/l/aeo-self-audit-kit (EUR 29)

@@ -1,0 +1,63 @@
+{
+  "checked_at_utc": "2026-12-09T16:59:55Z",
+  "target": "https://www.python.org",
+  "section_base": "https://www.python.org",
+  "origin": "https://www.python.org/",
+  "checks": {
+    "robots.txt": {
+      "status": "PASS",
+      "detail": "6 User-agent rule(s), 0 Sitemap line(s)",
+      "url": "https://www.python.org/robots.txt",
+      "sitemaps": [],
+      "bots": {
+        "GPTBot": "not mentioned",
+        "OAI-SearchBot": "not mentioned",
+        "ClaudeBot": "not mentioned",
+        "PerplexityBot": "not mentioned",
+        "Google-Extended": "not mentioned",
+        "Applebot-Extended": "not mentioned",
+        "CCBot": "not mentioned",
+        "Bytespider": "not mentioned"
+      }
+    },
+    "ai-bots-policy": {
+      "status": "INFO",
+      "bots": {
+        "GPTBot": "not mentioned",
+        "OAI-SearchBot": "not mentioned",
+        "ClaudeBot": "not mentioned",
+        "PerplexityBot": "not mentioned",
+        "Google-Extended": "not mentioned",
+        "Applebot-Extended": "not mentioned",
+        "CCBot": "not mentioned",
+        "Bytespider": "not mentioned"
+      }
+    },
+    "sitemap.xml": {
+      "status": "FAIL",
+      "detail": "sitemap.xml not reachable (HTTP 404)",
+      "url": "https://www.python.org/sitemap.xml",
+      "urls": 0
+    },
+    "llms.txt": {
+      "status": "FAIL",
+      "detail": "llms.txt not reachable (HTTP 404)",
+      "url": "https://www.python.org/llms.txt",
+      "bytes": 0
+    },
+    "json-ld": {
+      "status": "WARN",
+      "detail": "no HTML page reachable to check JSON-LD (index.html tried)",
+      "url": null,
+      "blocks": 0,
+      "valid": 0
+    }
+  },
+  "score": "19/100",
+  "score_100": 19,
+  "blocking_errors": [
+    "sitemap.xml missing or invalid",
+    "llms.txt missing"
+  ],
+  "blocking_count": 2
+}

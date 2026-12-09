@@ -4,18 +4,16 @@
 llms-txt-aeo-checker v1.0.0 - audit a site's AI-crawler readiness.
 
 Checks for a given BASE URL (site root or a page inside it):
-  1. robots.txt   - present (section-level, else origin-level), HTTP 200, has User-agent rules
-  2. sitemap.xml  - present (Sitemap: line in robots.txt, else near the base), HTTP 200,
-                    parses as <urlset> or <sitemapindex>
-  3. llms.txt     - present (section-level, else origin-level), HTTP 200, non-empty,
-                    looks structured (H1 heading and/or Markdown list of links)
-  4. AI bots      - the 8 major AI crawlers in robots.txt: allowed / disallowed / unlisted
-                    (GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended,
-                     Applebot-Extended, CCBot, Bytespider)
-  5. JSON-LD      - the target page embeds valid structured data (<script type="application/ld+json">)
+  1. robots.txt      - reachable (section-level, else origin-level), HTTP 200, User-agent rules
+  2. AI bots policy  - explicit per-bot rules for 8 AI crawlers:
+                       GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot,
+                       Google-Extended, Applebot-Extended, CCBot, Bytespider
+  3. sitemap.xml     - reachable (Sitemap: line in robots.txt, else near base), valid XML with <loc>
+  4. llms.txt        - reachable, non-empty, structured (H1 and/or Markdown links)
+  5. JSON-LD         - target page (or /index.html) has parseable structured data
 
-Output: readable Markdown report and/or JSON, with a 0-100 score and blocking errors.
-Stdlib only, no third-party deps.
+Output: readable Markdown report and/or JSON, with a 0-100 score, a list of
+blocking errors, and pointers to a deeper self-audit kit. Stdlib only.
 
 Usage:
   python llms_aeo_checker.py https://example.com/            # text report to stdout
@@ -24,10 +22,6 @@ Usage:
   python llms_aeo_checker.py https://example.com --timeout 10 --strict
 
 Exit codes: 0 = report produced (use --strict to exit 2 when any check FAILs).
-
-Deep-dive option (beyond this audit):
-  EN:  full AI-visibility audit kit  ->  https://monindemnite.gumroad.com/l/ikfrid (EUR 29)
-  FR:  kit d'auto-audit AEO complet  ->  https://monindemnite.gumroad.com/l/aeo-self-audit-kit (EUR 29)
 
 By AVE Ventures - https://github.com/ectoplasma44-beep/llms-txt-aeo-checker
 License: MIT (see LICENSE).
@@ -41,29 +35,19 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 
-USER_AGENT = ("llms-txt-aeo-checker/1.0.0 "
+USER_AGENT = ("llms-txt-aeo-checker/1.0 "
               "(+https://github.com/ectoplasma44-beep/llms-txt-aeo-checker)")
 
-AI_BOTS = [
-    "GPTBot",
-    "OAI-SearchBot",
-    "ClaudeBot",
-    "PerplexityBot",
-    "Google-Extended",
-    "Applebot-Extended",
-    "CCBot",
-    "Bytespider",
-]
+AI_BOTS = ["GPTBot", "OAI-SearchBot", "ClaudeBot", "PerplexityBot",
+           "Google-Extended", "Applebot-Extended", "CCBot", "Bytespider"]
 
-SCORE_WEIGHTS = {"robots": 15, "sitemap": 10, "llms": 25, "jsonld": 20, "bots": 30}
+KIT_URL_EN = "https://monindemnite.gumroad.com/l/ikfrid"
+KIT_URL_FR = "https://monindemnite.gumroad.com/l/aeo-self-audit-kit"
 
 
-def http_get(url, timeout=10, accept_html=False):
+def http_get(url, timeout=10):
     """GET a URL. Returns (status, text, final_url). status is None on network error."""
-    headers = {"User-Agent": USER_AGENT}
-    if accept_html:
-        headers["Accept"] = "text/html"
-    req = urllib.request.Request(url, headers=headers)
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             raw = resp.read(2_000_000)
@@ -84,8 +68,14 @@ def split_base(base_url):
     base = base_url.strip()
     if not re.match(r"^https?://", base):
         raise ValueError("URL must start with http:// or https://")
-    root = base if base.endswith("/") else base[: base.rfind("/") + 1]
-    origin = re.match(r"^(https?://[^/]+/)", root).group(1)
+    from urllib.parse import urlsplit
+    parts = urlsplit(base)
+    path = parts.path or "/"
+    if "." in path.rsplit("/", 1)[-1]:
+        root = base[: base.rfind("/") + 1]  # page URL -> its directory
+    else:
+        root = base if path.endswith("/") else base + "/"
+    origin = "%s://%s/" % (parts.scheme, parts.netloc)
     return root, origin
 
 
@@ -103,75 +93,69 @@ def fetch_first(candidates, timeout):
     return None, "", last_url
 
 
-def parse_robots_rules(text):
-    """Parse robots.txt into per-agent lists of rules (disallow paths, lowercased)."""
-    rules = {}
-    agents = ["*"]
-    for raw in (text or "").splitlines():
-        line = raw.split("#", 1)[0].strip()
-        if not line:
-            continue
-        m = re.match(r"(?i)user-agent\s*:\s*(.+)$", line)
-        if m:
-            name = m.group(1).strip().lower()
-            agents = rules.setdefault(name, []) and agents or agents
-            agents = [name]
-            rules.setdefault(name, [])
-            continue
-        m = re.match(r"(?i)disallow\s*:\s*(.*)$", line)
-        if m and agents:
-            path = m.group(1).strip()
-            for a in agents:
-                rules.setdefault(a, []).append(path)
-    return rules
-
-
-def agent_verdict(text, bot):
-    """Return (verdict, detail) for one bot: allowed / blocked / unlisted."""
-    rules = parse_robots_rules(text)
-    bot_low = bot.lower()
-    specific = rules.get(bot_low)
-    wildcard = rules.get("*")
-    if specific is not None:
-        if any(p == "/" for p in specific):
-            return "blocked", "explicitly disallowed for %s (Disallow: /)" % bot
-        return "allowed", "explicit User-agent group for %s, root not disallowed" % bot
-    if wildcard is not None and any(p == "/" for p in wildcard):
-        return "blocked", "blocked via User-agent: * (Disallow: /)"
-    if specific is None and wildcard is None:
-        return "unlisted", "no robots.txt rule group mentions %s" % bot
-    return "allowed", "no matching Disallow: / for %s" % bot
-
-
 def check_robots(base, origin, timeout):
     status, text, used = fetch_first([base + "robots.txt", origin + "robots.txt"], timeout)
     if status != 200:
         return {"status": "FAIL", "detail": "robots.txt not reachable (HTTP %s)" % status,
-                "url": used or None, "sitemaps": [], "text": ""}
+                "url": used or None, "sitemaps": [], "bots": None}
     groups = len(re.findall(r"(?im)^\s*user-agent\s*:", text))
-    if groups == 0:
-        return {"status": "WARN", "detail": "robots.txt reachable but no User-agent rule found",
-                "url": used, "sitemaps": [], "text": text}
     sitemaps = re.findall(r"(?im)^\s*sitemap\s*:\s*(\S+)", text)
+    bots = check_bots(text)
+    if groups == 0:
+        return {"status": "FAIL", "detail": "robots.txt reachable but no User-agent rule found",
+                "url": used, "sitemaps": sitemaps, "bots": bots}
     return {"status": "PASS", "detail": "%d User-agent rule(s), %d Sitemap line(s)"
-            % (groups, len(sitemaps)), "url": used, "sitemaps": sitemaps, "text": text}
+            % (groups, len(sitemaps)), "url": used, "sitemaps": sitemaps, "bots": bots}
 
 
-def check_bots(robots, timeout):
-    text = robots.get("text") or ""
-    if not text:
-        return {"status": "WARN",
-                "detail": "bot audit skipped: robots.txt not readable",
-                "bots": {}, "allowed": 0}
-    bots, allowed = {}, 0
+def parse_robot_sections(text):
+    """Parse robots.txt into a list of sections: ({'agents': [..], 'disallow': [..], 'allow': [..]})."""
+    sections, current = [], None
+    for raw in (text or "").splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if ":" not in line:
+            continue
+        key, _, val = line.partition(":")
+        key = key.strip().lower()
+        val = val.strip()
+        if key == "user-agent":
+            if current is None:
+                current = {"agents": [], "disallow": [], "allow": []}
+            current["agents"].append(val)
+        elif key in ("disallow", "allow"):
+            if current is None:
+                continue
+            current[key].append(val)
+        else:
+            # any other directive closes the agent block (best-effort)
+            current = None
+    return [s for s in sections if s]
+
+
+def check_bots(robots_text):
+    """Per-bot verdict for the 8 known AI crawlers, from robots.txt text."""
+    sections = parse_robot_sections(robots_text)
+    # sections that apply to all crawlers
+    global_sections = [s for s in sections if any(a == "*" for a in s["agents"])]
+    result = {}
     for bot in AI_BOTS:
-        verdict, detail = agent_verdict(text, bot)
-        bots[bot] = {"verdict": verdict, "detail": detail}
-        if verdict in ("allowed", "unlisted"):
-            allowed += 1
-    return {"status": "PASS" if allowed == len(AI_BOTS) else "WARN",
-            "detail": "%d/%d AI crawlers not blocked" % (allowed, len(AI_BOTS)),
-            "bots": bots, "allowed": allowed}
+        explicit = [s for s in sections if any(a.lower() == bot.lower() for a in s["agents"])]
+        if explicit:
+            blocks = [s for s in explicit if s["disallow"]]
+            opens = [s for s in explicit if s["disallow"] == [] or s["disallow"] == [""]]
+            if blocks and not opens:
+                result[bot] = "disallowed"
+            elif opens:
+                result[bot] = "allowed (explicit)"
+            else:
+                result[bot] = "explicit rules (mixed)"
+        else:
+            any_glob_disallow = any(s["disallow"] and any(d and d != "" for d in s["disallow"])
+                                    for s in global_sections)
+            result[bot] = "not mentioned%s" % (" (global rules apply)" if any_glob_disallow else "")
+    return result
 
 
 def check_sitemap(robots, base, origin, timeout):
@@ -199,7 +183,7 @@ def check_sitemap(robots, base, origin, timeout):
     if n == 0:
         return {"status": "WARN", "detail": "valid %s but 0 <loc> entries" % tag,
                 "url": used, "urls": 0}
-    return {"status": "PASS", "detail": "valid %s, %d <loc> entrie(s)" % (tag, n),
+    return {"status": "PASS", "detail": "valid <%s> with %d <loc> entr(y|ies)" % (tag, n),
             "url": used, "urls": n}
 
 
@@ -223,34 +207,94 @@ def check_llms(base, origin, timeout):
             "url": used, "bytes": len(stripped)}
 
 
-def check_jsonld(base, timeout):
-    status, text, used = http_get(base, timeout=timeout, accept_html=True)
-    if status != 200:
-        return {"status": "WARN", "detail": "target page not reachable (HTTP %s)" % status,
-                "url": used or base, "blocks": 0, "valid": 0}
-    blocks = re.findall(
-        r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
-        text, re.S | re.I)
-    if not blocks:
-        return {"status": "WARN", "detail": "no JSON-LD block on the target page",
+def check_jsonld(base_url, base, origin, timeout):
+    """Check the target page (or /index.html for a root) for parseable JSON-LD."""
+    page = base_url if re.search(r"\.[a-z0-9]{2,8}(/[^\?]*)?$", base_url.rstrip("/")) \
+        and not base_url.rstrip("/").endswith(base) else None
+    candidates = []
+    if page and re.search(r"\.[a-z0-9]{2,8}(/|$)", page.rstrip("/")):
+        candidates.append(page)
+    candidates += [base + "index.html", origin + "index.html"]
+    for url in candidates:
+        status, text, used = http_get(url, timeout=timeout)
+        if status != 200:
+            continue
+        blocks = re.findall(r'<script[^>]+type\s*=\s*["\']application/ld\+json["\'][^>]*>([\s\S]*?)</script>',
+                            text, re.I)
+        parsed = 0
+        for b in blocks:
+            try:
+                json.loads(b.strip())
+                parsed += 1
+            except Exception:
+                pass
+        if blocks:
+            status_txt = "PASS" if parsed else "FAIL"
+            return {"status": status_txt,
+                    "detail": "%d JSON-LD block(s) found on %s, %d valid JSON"
+                              % (len(blocks), url, parsed),
+                    "url": used, "blocks": len(blocks), "valid": parsed}
+        # first reachable page without JSON-LD
+        return {"status": "WARN", "detail": "page reachable but no application/ld+json block found",
                 "url": used, "blocks": 0, "valid": 0}
-    valid = 0
-    for raw in blocks:
-        try:
-            json.loads(raw.strip() or "{}")
-            valid += 1
-        except ValueError:
-            pass
-    if valid == 0:
-        return {"status": "WARN", "detail": "%d JSON-LD block(s) found, none parse as valid JSON" % len(blocks),
-                "url": used, "blocks": len(blocks), "valid": 0}
-    detail = "%d JSON-LD block(s), %d valid" % (len(blocks), valid)
-    return {"status": "PASS" if valid == len(blocks) else "WARN",
-            "detail": detail, "url": used, "blocks": len(blocks), "valid": valid}
+    return {"status": "WARN", "detail": "no HTML page reachable to check JSON-LD (index.html tried)",
+            "url": None, "blocks": 0, "valid": 0}
 
 
-def status_points(c):
-    return {"PASS": 1.0, "WARN": 0.5}.get(c["status"], 0.0)
+def score_report(report):
+    """0-100 score. Blocking errors = FAILs. Weights: robots 15, bots 20, sitemap 15,
+    llms 20, jsonld 10, structure bonus 20 (hosted in one place)."""
+    s = 0
+    blocking = []
+    c = report["checks"]
+
+    if c["robots.txt"]["status"] == "PASS":
+        s += 15
+    elif c["robots.txt"]["status"] == "WARN":
+        s += 7
+    else:
+        blocking.append("robots.txt missing or unreachable")
+
+    bots = c["ai-bots-policy"]["bots"]
+    if bots is None:
+        blocking.append("cannot evaluate AI bots policy (no robots.txt)")
+    else:
+        disallowed = sum(1 for v in bots.values() if str(v).startswith("disallowed"))
+        # explicit policy on any bot = points; disallowing every AI bot also counts as a deliberate policy
+        explicit = sum(1 for v in bots.values() if "explicit" in str(v))
+        if explicit == 0 and disallowed == 0:
+            pass  # silence: no points, not blocking
+        s += 5 + round(15 * (explicit / len(AI_BOTS))) if (explicit or disallowed) else 0
+
+    if c["sitemap.xml"]["status"] == "PASS":
+        s += 15
+    elif c["sitemap.xml"]["status"] == "WARN":
+        s += 7
+    else:
+        blocking.append("sitemap.xml missing or invalid")
+
+    if c["llms.txt"]["status"] == "PASS":
+        s += 20
+    elif c["llms.txt"]["status"] == "WARN":
+        s += 10
+    else:
+        blocking.append("llms.txt missing")
+
+    if c["json-ld"]["status"] == "PASS":
+        s += 10
+    elif c["json-ld"]["status"] == "WARN":
+        s += 4
+    else:
+        blocking.append("no valid JSON-LD found on the audited page")
+
+    # completeness bonus
+    if not blocking:
+        s += 20
+
+    report["score_100"] = s
+    report["blocking_errors"] = blocking
+    report["blocking_count"] = len(blocking)
+    return report
 
 
 def run_check(base_url, timeout):
@@ -258,64 +302,60 @@ def run_check(base_url, timeout):
     robots = check_robots(base, origin, timeout)
     sitemap = check_sitemap(robots, base, origin, timeout)
     llms = check_llms(base, origin, timeout)
-    jsonld = check_jsonld(base, timeout)
-    bots = check_bots(robots, timeout)
-    robots.pop("text", None)
-
-    blocking = [name for name, c in
-                (("robots.txt", robots), ("sitemap.xml", sitemap), ("llms.txt", llms))
-                if c["status"] == "FAIL"]
-
-    score = round(
-        status_points(robots) * SCORE_WEIGHTS["robots"]
-        + status_points(sitemap) * SCORE_WEIGHTS["sitemap"]
-        + status_points(llms) * SCORE_WEIGHTS["llms"]
-        + status_points(jsonld) * SCORE_WEIGHTS["jsonld"]
-        + (bots["allowed"] / float(len(AI_BOTS))) * SCORE_WEIGHTS["bots"])
-
-    return {
+    jsonld = check_jsonld(base_url, base, origin, timeout)
+    report = {
         "checked_at_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "target": base_url,
         "section_base": base,
         "origin": origin,
-        "checks": {"robots.txt": robots, "sitemap.xml": sitemap, "llms.txt": llms,
-                   "json-ld": jsonld, "ai-bots": bots},
-        "blocking_errors": blocking,
-        "score": score,
-        "score_max": 100,
+        "checks": {"robots.txt": robots, "ai-bots-policy": {"status": "INFO", "bots": robots["bots"]},
+                   "sitemap.xml": sitemap, "llms.txt": llms, "json-ld": jsonld},
+        "score": "%d/3 PASS" % sum(1 for c in (robots, sitemap, llms) if c["status"] == "PASS"),
     }
+    report = score_report(report)
+    report["score"] = "%d/100" % report["score_100"]
+    return report
 
 
 def to_markdown(report):
     lines = [
-        "# AI-crawler readiness report (v1.0.0)",
+        "# AI-crawler readiness report",
         "",
         "- Target: `%s`" % report["target"],
         "- Checked (UTC): %s" % report["checked_at_utc"],
-        "- Score: **%d/100**" % report["score"],
+        "- Score: **%s**" % report["score"],
+        "",
+        "| Check | Verdict | Detail | URL used |",
+        "|---|---|---|---|",
     ]
-    if report["blocking_errors"]:
-        lines.append("- **Blocking errors:** %s" % ", ".join(report["blocking_errors"]))
-    lines += ["",
-              "| Check | Verdict | Detail | URL used |",
-              "|---|---|---|---|"]
     for name, c in report["checks"].items():
+        if name == "ai-bots-policy":
+            continue
         url = "`%s`" % c["url"] if c.get("url") else "n/a"
         lines.append("| %s | %s | %s | %s |" % (name, c["status"], c["detail"], url))
-    if report["checks"]["ai-bots"].get("bots"):
-        lines += ["", "| AI crawler | Verdict | Detail |", "|---|---|---|"]
-        for bot, b in report["checks"]["ai-bots"]["bots"].items():
-            lines.append("| %s | %s | %s |" % (bot, b["verdict"], b["detail"]))
-    lines += ["",
-              "Scope: presence / HTTP 200 / basic structure / AI-bot access / JSON-LD - not a full SEO audit.",
-              "Generated by [llms-txt-aeo-checker](https://github.com/ectoplasma44-beep/llms-txt-aeo-checker) (AVE Ventures).",
+    bots = report["checks"]["ai-bots-policy"]["bots"]
+    if bots:
+        lines += ["", "### AI bots policy (robots.txt)", "", "| Bot | Verdict |", "|---|---|"]
+        for bot, verdict in bots.items():
+            lines.append("| %s | %s |" % (bot, verdict))
+    if report.get("blocking_errors"):
+        lines += ["", "### Blocking errors", ""]
+        lines += ["- %s" % b for b in report["blocking_errors"]]
+    lines += ["", "Scope: presence / HTTP 200 / basic structure - not a full SEO audit.",
+              "Score weights: robots 15 + AI-bots policy 20 + sitemap 15 + llms.txt 20 + JSON-LD 10 + completeness 20.",
               "",
-              "Go further: EN full audit kit https://monindemnite.gumroad.com/l/ikfrid (EUR 29) - FR kit complet https://monindemnite.gumroad.com/l/aeo-self-audit-kit (EUR 29)."]
+              "Next step (en): want the full 25-question buyer-visibility audit instead of the mechanical check?",
+              "[AEO Self-Audit Kit (EN)](%s) - 29 EUR." % KIT_URL_EN,
+              "",
+              "Etape suivante (fr): vous voulez l'audit complet en 25 questions acheteurs au lieu du controle mecanique?",
+              "[Kit d'auto-audit AEO (FR)](%s) - 29 EUR." % KIT_URL_FR,
+              "",
+              "Generated by llms-txt-aeo-checker v1.0.0 (AVE Ventures)."]
     return "\n".join(lines) + "\n"
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Check robots.txt / sitemap.xml / llms.txt / AI-bots / JSON-LD readiness")
+    ap = argparse.ArgumentParser(description="Check robots.txt / AI bots / sitemap / llms.txt / JSON-LD readiness")
     ap.add_argument("url", help="site root or any page URL inside the section to audit")
     ap.add_argument("--json", dest="json_path", default=None, help="also write the JSON report here")
     ap.add_argument("--md", dest="md_path", default=None, help="also write the Markdown report here")
@@ -338,7 +378,7 @@ def main(argv=None):
     if args.md_path:
         with open(args.md_path, "w", encoding="utf-8") as fh:
             fh.write(text)
-    if args.strict and report["blocking_errors"]:
+    if args.strict and report.get("blocking_count"):
         return 2
     return 0
 

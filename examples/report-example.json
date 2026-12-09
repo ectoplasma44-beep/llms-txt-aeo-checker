@@ -1,0 +1,47 @@
+{
+  "checked_at_utc": "2026-12-09T16:59:56Z",
+  "target": "https://example.com",
+  "section_base": "https://example.com",
+  "origin": "https://example.com/",
+  "checks": {
+    "robots.txt": {
+      "status": "FAIL",
+      "detail": "robots.txt not reachable (HTTP None)",
+      "url": "https://example.com/robots.txt",
+      "sitemaps": [],
+      "bots": null
+    },
+    "ai-bots-policy": {
+      "status": "INFO",
+      "bots": null
+    },
+    "sitemap.xml": {
+      "status": "FAIL",
+      "detail": "sitemap.xml not reachable (HTTP None)",
+      "url": "https://example.com/sitemap.xml",
+      "urls": 0
+    },
+    "llms.txt": {
+      "status": "FAIL",
+      "detail": "llms.txt not reachable (HTTP None)",
+      "url": "https://example.com/llms.txt",
+      "bytes": 0
+    },
+    "json-ld": {
+      "status": "WARN",
+      "detail": "no HTML page reachable to check JSON-LD (index.html tried)",
+      "url": null,
+      "blocks": 0,
+      "valid": 0
+    }
+  },
+  "score": "4/100",
+  "score_100": 4,
+  "blocking_errors": [
+    "robots.txt missing or unreachable",
+    "cannot evaluate AI bots policy (no robots.txt)",
+    "sitemap.xml missing or invalid",
+    "llms.txt missing"
+  ],
+  "blocking_count": 4
+}

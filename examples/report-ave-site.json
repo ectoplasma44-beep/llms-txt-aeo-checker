@@ -1,6 +1,6 @@
 {
-  "checked_at_utc": "2026-12-09T09:34:29Z",
-  "target": "https://ectoplasma44-beep.github.io/ave-site/",
+  "checked_at_utc": "2026-12-09T16:59:25Z",
+  "target": "https://ectoplasma44-beep.github.io/ave-site/etre-cite-par-chatgpt.html",
   "section_base": "https://ectoplasma44-beep.github.io/ave-site/",
   "origin": "https://ectoplasma44-beep.github.io/",
   "checks": {
@@ -10,20 +10,53 @@
       "url": "https://ectoplasma44-beep.github.io/ave-site/robots.txt",
       "sitemaps": [
         "https://ectoplasma44-beep.github.io/ave-site/sitemap.xml"
-      ]
+      ],
+      "bots": {
+        "GPTBot": "not mentioned",
+        "OAI-SearchBot": "not mentioned",
+        "ClaudeBot": "not mentioned",
+        "PerplexityBot": "not mentioned",
+        "Google-Extended": "not mentioned",
+        "Applebot-Extended": "not mentioned",
+        "CCBot": "not mentioned",
+        "Bytespider": "not mentioned"
+      }
+    },
+    "ai-bots-policy": {
+      "status": "INFO",
+      "bots": {
+        "GPTBot": "not mentioned",
+        "OAI-SearchBot": "not mentioned",
+        "ClaudeBot": "not mentioned",
+        "PerplexityBot": "not mentioned",
+        "Google-Extended": "not mentioned",
+        "Applebot-Extended": "not mentioned",
+        "CCBot": "not mentioned",
+        "Bytespider": "not mentioned"
+      }
     },
     "sitemap.xml": {
       "status": "PASS",
-      "detail": "valid <urlset> with 11 <loc> entr(y|ies)",
+      "detail": "valid <urlset> with 12 <loc> entr(y|ies)",
       "url": "https://ectoplasma44-beep.github.io/ave-site/sitemap.xml",
-      "urls": 11
+      "urls": 12
     },
     "llms.txt": {
       "status": "PASS",
-      "detail": "1651 chars, H1=yes, 7 Markdown link(s)",
+      "detail": "2145 chars, H1=yes, 9 Markdown link(s)",
       "url": "https://ectoplasma44-beep.github.io/ave-site/llms.txt",
-      "bytes": 1651
+      "bytes": 2145
+    },
+    "json-ld": {
+      "status": "WARN",
+      "detail": "page reachable but no application/ld+json block found",
+      "url": "https://ectoplasma44-beep.github.io/ave-site/etre-cite-par-chatgpt.html",
+      "blocks": 0,
+      "valid": 0
     }
   },
-  "score": "3/3 PASS"
+  "score": "74/100",
+  "score_100": 74,
+  "blocking_errors": [],
+  "blocking_count": 0
 }
